@@ -2,6 +2,7 @@ package com.ascolith.textseek.feature.camerascreen.ui
 
 import android.Manifest
 import android.content.res.Configuration
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.viewfinder.compose.MutableCoordinateTransformer
@@ -142,6 +143,9 @@ fun CameraScreen(
 
     val screenState by viewModel.collectAsState()
     val textMatches by viewModel.textMatches.collectAsState()
+    // Startup ends when the viewfinder can show the camera, not at the first frame (a spinner).
+    // Reported so the system and the :benchmark module measure time to full display.
+    ReportDrawnWhen { screenState.cameraState.surfaceRequest != null }
     LaunchedEffect(lifecycleOwner) {
         viewModel.bindToCamera(lifecycleOwner)
     }

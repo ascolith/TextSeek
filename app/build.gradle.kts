@@ -176,6 +176,21 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+
+        // What :benchmark measures: the release build as it ships, but always signed with the
+        // debug key so the test APK can install it, and profileable (src/benchmark manifest) so
+        // Macrobenchmark can trace it. Not debuggable, since that makes startup several times
+        // slower and unrepresentative.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+    }
+
+    sourceSets {
+        // Like release, the benchmark build has no debug menu
+        getByName("benchmark").kotlin.srcDir("src/release/java")
     }
 
     compileOptions {
