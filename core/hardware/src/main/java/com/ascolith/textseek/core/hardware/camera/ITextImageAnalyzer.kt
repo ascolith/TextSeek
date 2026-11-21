@@ -10,4 +10,10 @@ interface ITextImageAnalyzer : ImageAnalysis.Analyzer {
 
     /** Takes effect from the next analyzed frame. */
     var script: TextRecognitionScript
+
+    /**
+     * Starts loading the recognizer for [script] in the background, so the first frame doesn't
+     * wait on it. Does nothing once a recognizer exists; changing scripts still waits for a frame.
+     */
+    fun prewarm()
 }

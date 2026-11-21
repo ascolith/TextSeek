@@ -269,7 +269,11 @@ class CameraScreenViewModel @Inject constructor(
     private suspend fun observeTextRecognitionScript() = subIntent {
         repeatOnSubscription {
             appSettingsRepository.observe(AppSetting.TextRecognitionScript)
-                .collect { textImageAnalyzer.script = it }
+                .collect {
+                    textImageAnalyzer.script = it
+                    // Now that the script is known, load its model while the camera starts
+                    textImageAnalyzer.prewarm()
+                }
         }
     }
 

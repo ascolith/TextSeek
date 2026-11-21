@@ -512,6 +512,22 @@ class CameraScreenViewModelTest {
         }
     }
 
+    @Test
+    fun `the recognizer is prewarmed with the stored script, not the default`() = runTest {
+        appSettingsRepository.values.value =
+            mapOf(AppSetting.TextRecognitionScript.key to TextRecognitionScript.JAPANESE.name)
+
+        buildViewModel(SavedStateHandle()).test(this) {
+            runOnCreate()
+            awaitState() // Persisted search settings loaded.
+            runCurrent()
+
+            assertEquals(listOf(TextRecognitionScript.JAPANESE), textImageAnalyzer.prewarmedScripts)
+
+            cancelAndIgnoreRemainingItems()
+        }
+    }
+
     private class RecordingTextMatchExtractor : ITextMatchExtractor {
         var lastSearchSettings: List<SearchSettingUiModel>? = null
 
@@ -596,7 +612,12 @@ class CameraScreenViewModelTest {
         override val recognizedLinesFlow: StateFlow<List<RecognizedLine>>,
     ) : ITextImageAnalyzer {
         override var script: TextRecognitionScript = TextRecognitionScript.LATIN
+        val prewarmedScripts = mutableListOf<TextRecognitionScript>()
+
         override fun analyze(image: ImageProxy) = Unit
+        override fun prewarm() {
+            prewarmedScripts += script
+        }
     }
 
     private class FakeAppSettingsRepository : IAppSettingsRepository {

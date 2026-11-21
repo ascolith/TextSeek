@@ -37,9 +37,17 @@ class TextImageAnalyzer @Inject constructor(
     @Volatile
     override var script: TextRecognitionScript = TextRecognitionScript.LATIN
 
-    // Only touched from analyze(), so a swap never closes a recognizer with a frame in flight.
+    // Only touched on cameraExecutor, which also runs analyze(). Only analyze() swaps recognizers,
+    // so a swap never closes a recognizer with a frame in flight.
     private var recognizerScript: TextRecognitionScript? = null
     private var recognizer: TextRecognizer? = null
+
+    // Creating the client is enough: ML Kit starts loading the model as soon as it's constructed.
+    override fun prewarm() {
+        cameraExecutor.execute {
+            if (recognizer == null) recognizerFor(script)
+        }
+    }
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
