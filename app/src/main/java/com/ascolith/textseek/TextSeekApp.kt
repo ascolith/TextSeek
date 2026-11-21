@@ -2,6 +2,7 @@ package com.ascolith.textseek
 
 import android.app.Application
 import co.touchlab.kermit.Logger
+import com.ascolith.textseek.core.data.keyvalue.KeyValueStorePreloader
 import com.ascolith.textseek.core.data.log.CrashRecorder
 import com.ascolith.textseek.core.data.log.FileLoggingInitializer
 import com.ascolith.textseek.domain.feature.version.IAppVersionProvider
@@ -20,10 +21,14 @@ class TextSeekApp : Application() {
     @Inject
     lateinit var appVersionProvider: IAppVersionProvider
 
+    @Inject
+    lateinit var keyValueStorePreloader: KeyValueStorePreloader
+
     override fun onCreate() {
         super.onCreate() // Hilt injects fields here
         fileLoggingInitializer.install()
         crashRecorder.install()
+        keyValueStorePreloader.preload()
         Logger.i { "Starting $packageName ${appVersionProvider.versionName} (${appVersionProvider.versionCode})" }
     }
 }
