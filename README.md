@@ -62,3 +62,7 @@ Release APKs are signed with this certificate. Check it with
 com.ascolith.textseek
 7A:60:5D:15:81:00:A7:C9:CF:46:1B:7C:7F:4A:FD:4D:14:AB:4A:DE:DA:A7:C1:50:E7:55:28:99:7F:60:23:6C
 ```
+
+## Support
+
+<a href='https://ko-fi.com/T6G62BIJGM' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
