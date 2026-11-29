@@ -1,5 +1,38 @@
 # TextSeek
 
+TextSeek is an Android app that finds words in whatever you point your camera at. Tell it what
+to look for, and it outlines each match on the camera view as you move the phone. Text recognition
+runs on the device, so images never leave your phone.
+
+|                                           Group Search                                            |                                               Quick Search                                               |
+|:-------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------:|
+| <img src="./store-assets/screen-recording-group.gif" alt="Demo GIF - Group Search" width="300" /> | <img src="./store-assets/screen-recording-quick-search.gif" alt="Demo GIF - Quick Search" width="300" /> |
+
+## What it's good for
+
+TextSeek helps when you're looking for one thing in a lot of text, for example:
+
+- A book title or author on a crowded shelf
+- Your name on a seating chart, class list, or results board
+- A street or shop name on signs as you walk past
+- A product name on a store shelf
+- A label on a stack of boxes, folders, or binders
+
+Recognition can miss or misread words in dim light, small print, or unusual fonts, so a word
+without a highlight may still be there.
+
+## Features
+
+- Save searches you use often and sort them into groups, each with its own highlight color.
+  Turning a group on runs all of its searches at once.
+- Start a Quick Search from the camera screen for a one-off search you don't want to save.
+- Searches ignore case unless you make them case sensitive, and they match anywhere in a line,
+  so `art` also finds `start`.
+- Reads Latin, Chinese, Devanagari, Japanese, or Korean script, one at a time. You pick the script
+  during setup and can change it in Settings.
+- The flashlight and zoom help with dim or distant text.
+- Export your settings to a backup file and import them on another phone.
+
 ## Install
 
 ### Obtainium
