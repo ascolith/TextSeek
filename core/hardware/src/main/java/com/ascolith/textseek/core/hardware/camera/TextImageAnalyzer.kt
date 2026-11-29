@@ -1,5 +1,6 @@
 package com.ascolith.textseek.core.hardware.camera
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.annotation.OptIn
@@ -7,6 +8,7 @@ import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import co.touchlab.kermit.Logger
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -22,12 +24,14 @@ import com.ascolith.textseek.domain.model.RecognizedText
 import com.ascolith.textseek.domain.model.TextRecognitionScript
 import com.ascolith.textseek.domain.model.TsPoint
 import com.ascolith.textseek.domain.model.TsQuad
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executor
 import javax.inject.Inject
 
 class TextImageAnalyzer @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val cameraExecutor: Executor,
 ) : ImageAnalysis.Analyzer, ITextImageAnalyzer {
 
@@ -41,10 +45,12 @@ class TextImageAnalyzer @Inject constructor(
     // so a swap never closes a recognizer with a frame in flight.
     private var recognizerScript: TextRecognitionScript? = null
     private var recognizer: TextRecognizer? = null
+    private var mlKitInitialized = false
 
     // Creating the client is enough: ML Kit starts loading the model as soon as it's constructed.
     override fun prewarm() {
         cameraExecutor.execute {
+            ensureMlKitInitialized()
             if (recognizer == null) recognizerFor(script)
         }
     }
@@ -57,6 +63,7 @@ class TextImageAnalyzer @Inject constructor(
             imageProxy.close()
             return
         }
+        ensureMlKitInitialized()
 
         val rotationDegrees = imageProxy.imageInfo.rotationDegrees
         val uprightToSensorMatrix = createUprightToSensorMatrix(imageProxy)
@@ -93,6 +100,21 @@ class TextImageAnalyzer @Inject constructor(
             .addOnCompleteListener(cameraExecutor) {
                 imageProxy.close()
             }
+    }
+
+    // The manifest removes ML Kit's MlKitInitProvider, which would otherwise do this on the main
+    // thread at every process start, as documented for MlKit.initialize. Must run before any ML Kit
+    // call, InputImage included.
+    private fun ensureMlKitInitialized() {
+        if (mlKitInitialized) return
+        try {
+            MlKit.initialize(context)
+        } catch (e: IllegalStateException) {
+            // Thrown when something else (such as a restored provider) initialized ML Kit first,
+            // which leaves it ready. A real failure still surfaces from TextRecognition.getClient.
+            Logger.w(e) { "ML Kit was already initialized" }
+        }
+        mlKitInitialized = true
     }
 
     private fun recognizerFor(script: TextRecognitionScript): TextRecognizer {

@@ -52,6 +52,16 @@
             android:name="android.app.appfunctions.app_metadata"
             android:resource="@xml/app_metadata" />
 
+        <!-- Remove MlKitInitProvider to prevent it from running at process start.
+             By default, ML Kit's provider initializes it on the main thread at every
+             process start, before Application.onCreate. This removes it so
+             TextImageAnalyzer can initialize it on the camera thread instead.
+             https://developers.google.com/android/reference/com/google/mlkit/common/MlKit -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
