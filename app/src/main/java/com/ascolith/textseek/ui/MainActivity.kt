@@ -48,12 +48,16 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val onboardingCompleted by onboardingGateViewModel.completed.collectAsStateWithLifecycle()
-                    Crossfade(targetState = onboardingCompleted) { completed ->
-                        when (completed) {
-                            // A quick search launch waits here until onboarding is done
-                            true -> MainNavigation(quickSearchLaunch = quickSearchLaunch)
-                            false -> OnboardingScreen()
-                            null -> Unit
+                    // Composed only once the flag has loaded, so the first screen appears as soon as
+                    // the splash goes rather than fading in from blank. Only finishing onboarding fades.
+                    onboardingCompleted?.let { loaded ->
+                        Crossfade(targetState = loaded) { completed ->
+                            if (completed) {
+                                // A quick search launch waits here until onboarding is done
+                                MainNavigation(quickSearchLaunch = quickSearchLaunch)
+                            } else {
+                                OnboardingScreen()
+                            }
                         }
                     }
                 }
