@@ -1,7 +1,7 @@
 # TextSeek
 
 TextSeek is an Android app that finds words in whatever you point your camera at. Tell it what
-to look for, and it outlines each match on the camera view as you move the phone. Text recognition
+to look for, and it outlines each match on the camera screen as you move the phone. Text recognition
 runs on the device, so images never leave your phone.
 
 |                                           Group Search                                            |                                               Quick Search                                               |
@@ -26,12 +26,12 @@ without a highlight may still be there.
 - Save searches you use often and sort them into groups, each with its own highlight color.
   Turning a group on runs all of its searches at once.
 - Start a Quick Search from the camera screen for a one-off search you don't want to save.
-- Searches ignore case unless you make them case sensitive, and they match anywhere in a line,
+- Searches ignore case unless you make them case-sensitive, and they match anywhere in a line,
   so `art` also finds `start`.
-- Reads Latin, Chinese, Devanagari, Japanese, or Korean script, one at a time. You pick the script
+- Reads one script at a time: Latin, Chinese, Devanagari, Japanese, or Korean. You pick the script
   during setup and can change it in Settings.
 - The flashlight and zoom help with dim or distant text.
-- Export your settings to a backup file and import them on another phone.
+- Export your settings to a backup file and import them onto another phone.
 
 ## Install
 
@@ -45,7 +45,7 @@ and Obtainium then keeps it updated.
 ### APK from GitHub Releases
 
 1. On your phone, open the [latest release](https://github.com/ascolith/TextSeek/releases/latest).
-2. Under **Assets**, tap `TextSeek-<version>.apk` to download it.
+2. Under **Assets**, tap `TextSeek-v<version>.apk` to download it.
 3. Open the downloaded file. If Android asks, allow your browser or file manager to install
    unknown apps, then tap **Install**.
 
@@ -56,7 +56,8 @@ release over the old one. Your settings are kept.
 
 Release APKs are signed with this certificate. Check it with
 [AppVerifier](https://github.com/soupslurpr/AppVerifier), or with
-`apksigner verify --print-certs <apk>` from the Android SDK build-tools:
+`apksigner verify --print-certs <apk>` from the Android SDK build-tools. The package name and
+SHA-256 fingerprint are:
 
 ```
 com.ascolith.textseek
@@ -65,4 +66,4 @@ com.ascolith.textseek
 
 ## Support
 
-<a href='https://ko-fi.com/T6G62BIJGM' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+<a href='https://ko-fi.com/T6G62BIJGM' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Support TextSeek on Ko-fi' /></a>
