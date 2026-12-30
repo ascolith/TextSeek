@@ -6,6 +6,7 @@ import co.touchlab.kermit.Logger
 import com.ascolith.textseek.core.data.backup.IBackupRepository
 import com.ascolith.textseek.core.data.settings.IAppSettingsRepository
 import com.ascolith.textseek.domain.feature.version.IAppVersionProvider
+import com.ascolith.textseek.domain.model.AnalysisResolution
 import com.ascolith.textseek.domain.model.AppSetting
 import com.ascolith.textseek.domain.model.TextRecognitionScript
 import com.ascolith.textseek.feature.settings.ui.model.ScreenIntent
@@ -17,7 +18,12 @@ import org.orbitmvi.orbit.ContainerHost
 import org.orbitmvi.orbit.annotation.OrbitExperimental
 import org.orbitmvi.orbit.viewmodel.container
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -26,6 +32,11 @@ class SettingsViewModel @Inject constructor(
     private val appSettingsRepository: IAppSettingsRepository,
     appVersionProvider: IAppVersionProvider,
 ) : ContainerHost<UiState, SideEffect>, ViewModel() {
+
+    private val analysisResolutionChanges = Channel<AnalysisResolutionChange>(Channel.CONFLATED)
+
+    /** A slider selection not yet written, so an older repository emission cannot clobber it. */
+    private var pendingAnalysisResolution: AnalysisResolution? = null
 
     override val container = container<UiState, SideEffect>(
         UiState(
@@ -36,6 +47,8 @@ class SettingsViewModel @Inject constructor(
         coroutineScope {
             launch { observeGlobalDefaultIndicatorColor() }
             launch { observeTextRecognitionScript() }
+            launch { observeAnalysisResolution() }
+            launch { persistAnalysisResolutionChanges() }
         }
     }
 
@@ -53,6 +66,8 @@ class SettingsViewModel @Inject constructor(
             ScreenIntent.SaveGlobalDefaultIndicatorColor -> saveGlobalDefaultIndicatorColor()
             ScreenIntent.ChooseTextRecognitionScript -> showTextRecognitionScriptPicker()
             is ScreenIntent.SelectTextRecognitionScript -> saveTextRecognitionScript(intent.script)
+            is ScreenIntent.AnalysisResolutionChanged -> updateAnalysisResolution(intent.resolution)
+            ScreenIntent.AnalysisResolutionChangeFinished -> flushAnalysisResolution()
             ScreenIntent.ReportIssue -> intent { postSideEffect(SideEffect.NavigateToReportIssue) }
             ScreenIntent.OpenAcknowledgements -> intent { postSideEffect(SideEffect.NavigateToAcknowledgements) }
             ScreenIntent.OpenPrivacyPolicy -> intent { postSideEffect(SideEffect.OpenPrivacyPolicy) }
@@ -105,6 +120,47 @@ class SettingsViewModel @Inject constructor(
             .onLeft { Logger.e(it) { "Failed to save the text recognition script" } }
     }
 
+    @OptIn(OrbitExperimental::class)
+    private suspend fun observeAnalysisResolution() = subIntent {
+        repeatOnSubscription {
+            appSettingsRepository.observe(AppSetting.AnalysisResolution)
+                .collect { resolution ->
+                    if (pendingAnalysisResolution == null) {
+                        reduce { state.copy(analysisResolution = resolution) }
+                    }
+                }
+        }
+    }
+
+    private fun updateAnalysisResolution(resolution: AnalysisResolution) = intent {
+        pendingAnalysisResolution = resolution
+        reduce { state.copy(analysisResolution = resolution) }
+        analysisResolutionChanges.trySend(
+            AnalysisResolutionChange(resolution = resolution, immediate = false),
+        )
+    }
+
+    private fun flushAnalysisResolution() = intent {
+        pendingAnalysisResolution = state.analysisResolution
+        analysisResolutionChanges.trySend(
+            AnalysisResolutionChange(resolution = state.analysisResolution, immediate = true),
+        )
+    }
+
+    @OptIn(OrbitExperimental::class)
+    private suspend fun persistAnalysisResolutionChanges() = subIntent {
+        repeatOnSubscription {
+            analysisResolutionChanges.receiveAsFlow().collectLatest { change ->
+                if (!change.immediate) delay(ANALYSIS_RESOLUTION_DEBOUNCE)
+                appSettingsRepository.set(AppSetting.AnalysisResolution, change.resolution)
+                    .onLeft { Logger.e(it) { "Failed to save the analysis resolution" } }
+                if (pendingAnalysisResolution == change.resolution) {
+                    pendingAnalysisResolution = null
+                }
+            }
+        }
+    }
+
     private fun exportSettings() = intent {
         val sideEffect = backupRepository.exportToUri()
             .fold(
@@ -139,5 +195,14 @@ class SettingsViewModel @Inject constructor(
                 ifRight = { SideEffect.ImportResult(success = true) },
             )
         postSideEffect(sideEffect)
+    }
+
+    private data class AnalysisResolutionChange(
+        val resolution: AnalysisResolution,
+        val immediate: Boolean,
+    )
+
+    private companion object {
+        val ANALYSIS_RESOLUTION_DEBOUNCE = 300.milliseconds
     }
 }

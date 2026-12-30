@@ -1,5 +1,6 @@
 package com.ascolith.textseek.domain.model
 
+import com.ascolith.textseek.domain.model.AnalysisResolution as Resolution
 import com.ascolith.textseek.domain.model.TextRecognitionScript as Script
 
 /**
@@ -50,11 +51,35 @@ sealed class AppSetting<T>(
             Script.entries.firstOrNull { it.name == stored }
     }
 
+    /**
+     * The camera analysis image resolution. Stored as `<width>x<height>` using only values in
+     * [AnalysisResolutionPresets.options].
+     */
+    data object AnalysisResolution : AppSetting<Resolution>(
+        key = "analysis_resolution",
+        defaultValue = AnalysisResolutionPresets.default,
+    ) {
+        override fun encode(value: Resolution): String = "${value.width}x${value.height}"
+
+        override fun decode(stored: String): Resolution? {
+            val parts = stored.split('x')
+            if (parts.size != 2) return null
+            if (parts.any { part -> part.isEmpty() || !part.all(Char::isDigit) }) return null
+            val width = parts[0].toIntOrNull() ?: return null
+            val height = parts[1].toIntOrNull() ?: return null
+            return AnalysisResolutionPresets.options.firstOrNull {
+                it.width == width && it.height == height
+            }
+        }
+    }
+
     companion object {
         /**
          * Every setting. Lazy because an eagerly built list could read an object that is still
          * being initialized (the objects are subclasses of this class) and hold null in its place.
          */
-        val all: List<AppSetting<*>> by lazy { listOf(GlobalDefaultIndicatorColor, TextRecognitionScript) }
+        val all: List<AppSetting<*>> by lazy {
+            listOf(GlobalDefaultIndicatorColor, TextRecognitionScript, AnalysisResolution)
+        }
     }
 }

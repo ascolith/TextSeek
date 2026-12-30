@@ -13,6 +13,7 @@ import com.ascolith.textseek.core.hardware.camera.CameraState
 import com.ascolith.textseek.core.hardware.camera.ICameraController
 import com.ascolith.textseek.core.hardware.camera.ITextImageAnalyzer
 import com.ascolith.textseek.domain.feature.vibration.IVibratorController
+import com.ascolith.textseek.domain.model.AnalysisResolution
 import com.ascolith.textseek.domain.model.AppSetting
 import com.ascolith.textseek.domain.model.RecognizedLine
 import com.ascolith.textseek.domain.model.RecognizedText
@@ -583,6 +584,7 @@ class CameraScreenViewModelTest {
         override suspend fun bindToCamera(
             lifecycleOwner: LifecycleOwner,
             imageAnalyzer: ImageAnalysis.Analyzer,
+            analysisResolution: Flow<AnalysisResolution>,
         ) = Unit
 
         override suspend fun zoom(zoomLevel: Float) = Unit
@@ -599,6 +601,7 @@ class CameraScreenViewModelTest {
         override suspend fun bindToCamera(
             lifecycleOwner: LifecycleOwner,
             imageAnalyzer: ImageAnalysis.Analyzer,
+            analysisResolution: Flow<AnalysisResolution>,
         ) = awaitCancellation()
 
         override suspend fun zoom(zoomLevel: Float) {

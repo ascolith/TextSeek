@@ -26,6 +26,12 @@
     <string name="indicator_color">Indicator Color</string>
     <string name="default_indicator_color">Default Indicator Color</string>
     <string name="text_recognition_script">Text Recognition Script</string>
+    <string name="analysis_resolution">Analysis Resolution</string>
+    <string name="analysis_resolution_dimensions_format">%1$d × %2$d</string>
+    <string name="analysis_resolution_faster_less_accurate">Faster analysis, less accurate</string>
+    <string name="analysis_resolution_balanced">Balanced speed and accuracy</string>
+    <string name="analysis_resolution_slower_more_accurate">Slower analysis, more accurate</string>
+    <string name="analysis_resolution_state_description">%1$s, %2$s</string>
     <string name="text_recognition_script_latin">Latin</string>
     <string name="text_recognition_script_chinese">Chinese</string>
     <string name="text_recognition_script_devanagari">Devanagari</string>

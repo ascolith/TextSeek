@@ -2,6 +2,7 @@ package com.ascolith.textseek.core.data.settings
 
 import com.ascolith.textseek.core.data.FakeKeyValueStore
 import com.ascolith.textseek.domain.feature.keyvalue.KeyValueKey
+import com.ascolith.textseek.domain.model.AnalysisResolution
 import com.ascolith.textseek.domain.model.AppSetting
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -123,9 +124,54 @@ class DefaultAppSettingsRepositoryTest {
         assertEquals(exported, restored.exportAll())
     }
 
+    @Test
+    fun `set stores the analysis resolution as width x height`() = runTest {
+        repository.set(AppSetting.AnalysisResolution, HIGH_RESOLUTION)
+
+        assertEquals("2560x1920", keyValueStore.get(ANALYSIS_RESOLUTION_KEY))
+    }
+
+    @Test
+    fun `exportAll includes the selected analysis resolution`() = runTest {
+        repository.set(AppSetting.AnalysisResolution, HIGH_RESOLUTION)
+
+        assertEquals("2560x1920", repository.exportAll()[AppSetting.AnalysisResolution.key])
+    }
+
+    @Test
+    fun `importAll restores a valid analysis resolution`() = runTest {
+        repository.importAll(mapOf("analysis_resolution" to "1280x960"))
+
+        assertEquals(
+            AnalysisResolution(width = 1280, height = 960),
+            repository.observe(AppSetting.AnalysisResolution).first(),
+        )
+    }
+
+    @Test
+    fun `observe falls back to default for an unknown analysis resolution`() = runTest {
+        keyValueStore.set(ANALYSIS_RESOLUTION_KEY, "99999x99999")
+
+        assertEquals(
+            AppSetting.AnalysisResolution.defaultValue,
+            repository.observe(AppSetting.AnalysisResolution).first(),
+        )
+    }
+
+    @Test
+    fun `importAll skips an invalid analysis resolution, keeping the current one`() = runTest {
+        repository.set(AppSetting.AnalysisResolution, HIGH_RESOLUTION)
+
+        repository.importAll(mapOf("analysis_resolution" to "not-a-resolution"))
+
+        assertEquals(HIGH_RESOLUTION, repository.observe(AppSetting.AnalysisResolution).first())
+    }
+
     private companion object {
         val COLOR_SETTING = AppSetting.GlobalDefaultIndicatorColor
         val BLUE = 0xFF1B4D9B.toInt()
         val GLOBAL_DEFAULT_INDICATOR_COLOR_KEY = KeyValueKey.StringKey("global_default_indicator_color")
+        val ANALYSIS_RESOLUTION_KEY = KeyValueKey.StringKey("analysis_resolution")
+        val HIGH_RESOLUTION = AnalysisResolution(width = 2560, height = 1920)
     }
 }

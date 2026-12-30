@@ -27,6 +27,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,8 +41,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -50,12 +53,17 @@ import com.ascolith.textseek.core.composable.TsColorPickerDialog
 import com.ascolith.textseek.core.composable.TsPreview
 import com.ascolith.textseek.core.model.TsScaffoldState
 import com.ascolith.textseek.core.ui.labelResId
+import com.ascolith.textseek.domain.model.AnalysisResolution
+import com.ascolith.textseek.domain.model.AnalysisResolutionPresets
 import com.ascolith.textseek.domain.model.TextRecognitionScript
+import com.ascolith.textseek.feature.settings.ui.model.AnalysisResolutionGuidance
 import com.ascolith.textseek.feature.settings.ui.model.ScreenIntent
+import com.ascolith.textseek.feature.settings.ui.model.analysisResolutionGuidance
 import com.ascolith.textseek.feature.settings.ui.model.SideEffect
 import com.ascolith.textseek.feature.settings.ui.model.UiState
 import com.ascolith.textseek.feature.settings.ui.model.TsDialog
 import com.ascolith.textseek.resources.R
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
@@ -152,6 +160,14 @@ internal fun SettingsScreenContent(
             supportingContent = { Text(stringResource(state.textRecognitionScript.labelResId)) },
             colors = ListItemDefaults.colors(),
             content = { Text(stringResource(R.string.text_recognition_script)) },
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+        AnalysisResolutionSlider(
+            selectedResolution = state.analysisResolution,
+            onResolutionChanged = { onIntent(ScreenIntent.AnalysisResolutionChanged(it)) },
+            onChangeFinished = { onIntent(ScreenIntent.AnalysisResolutionChangeFinished) },
         )
 
         SectionHeader(text = stringResource(R.string.data))
@@ -286,6 +302,81 @@ internal fun SettingsScreenContent(
         )
 
         TsDialog.None -> Unit
+    }
+}
+
+@Composable
+private fun AnalysisResolutionSlider(
+    selectedResolution: AnalysisResolution,
+    onResolutionChanged: (AnalysisResolution) -> Unit,
+    onChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val options = AnalysisResolutionPresets.options
+    val selectedIndex = options.indexOf(selectedResolution)
+        .takeIf { it >= 0 }
+        ?: options.indexOf(AnalysisResolutionPresets.default).coerceAtLeast(0)
+    val resolution = options[selectedIndex]
+    val dimensions = stringResource(
+        R.string.analysis_resolution_dimensions_format,
+        resolution.width,
+        resolution.height,
+    )
+    val guidance = stringResource(
+        when (analysisResolutionGuidance(selectedIndex, options.size)) {
+            AnalysisResolutionGuidance.FASTER_LESS_ACCURATE ->
+                R.string.analysis_resolution_faster_less_accurate
+            AnalysisResolutionGuidance.BALANCED -> R.string.analysis_resolution_balanced
+            AnalysisResolutionGuidance.SLOWER_MORE_ACCURATE ->
+                R.string.analysis_resolution_slower_more_accurate
+        }
+    )
+    val label = stringResource(R.string.analysis_resolution)
+    val stateDescriptionText = stringResource(
+        R.string.analysis_resolution_state_description,
+        dimensions,
+        guidance,
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            text = dimensions,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (options.size > 1) {
+            Slider(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = stateDescriptionText
+                    },
+                value = selectedIndex.toFloat(),
+                valueRange = 0f..options.lastIndex.toFloat(),
+                steps = (options.size - 2).coerceAtLeast(0),
+                onValueChange = { rawValue ->
+                    val index = rawValue.roundToInt().coerceIn(options.indices)
+                    if (index != selectedIndex) {
+                        onResolutionChanged(options[index])
+                    }
+                },
+                onValueChangeFinished = onChangeFinished,
+            )
+        }
+        Text(
+            text = guidance,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

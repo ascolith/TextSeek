@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Size
 import android.view.Display
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -22,11 +23,17 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import arrow.core.Either
 import co.touchlab.kermit.Logger
+import com.ascolith.textseek.domain.model.AnalysisResolution
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.guava.await
 import java.util.concurrent.Executor
 import javax.inject.Inject
@@ -38,6 +45,7 @@ interface ICameraController {
     suspend fun bindToCamera(
         lifecycleOwner: LifecycleOwner,
         imageAnalyzer: ImageAnalysis.Analyzer,
+        analysisResolution: Flow<AnalysisResolution>,
     )
 
     suspend fun zoom(zoomLevel: Float)
@@ -56,55 +64,86 @@ class CameraController @Inject constructor(
     override suspend fun bindToCamera(
         lifecycleOwner: LifecycleOwner,
         imageAnalyzer: ImageAnalysis.Analyzer,
+        analysisResolution: Flow<AnalysisResolution>,
     ) {
         val cameraPreviewUseCase = createCameraPreviewUseCase(createPreviewResolutionSelector())
-        val analyzer = createImageAnalyzerUseCase(createAnalysisResolutionSelector())
-
-        analyzer.setAnalyzer(cameraExecutor, imageAnalyzer)
-
-        // Auto-rotation only covers the analyzer; the preview follows the display.
-        val sessionConfig = sessionConfig(listOf(cameraPreviewUseCase, analyzer)) {
-            isAutoRotationEnabled = true
-        }
         val processCameraProvider = ProcessCameraProvider.awaitInstance(context)
-        val camera = processCameraProvider.bindToLifecycle(
-            lifecycleOwner,
-            CameraSelector.DEFAULT_BACK_CAMERA,
-            sessionConfig,
-        )
-        val hasFlashUnit = camera.cameraInfo.hasFlashUnit()
-        _cameraStateFlow.value = _cameraStateFlow.value.copy(
-            camera = camera,
-            hasFlashUnit = hasFlashUnit,
-        )
-
-        // Detaching (e.g. activity recreation on rotation) resets zoom and torch, so restore them.
-        withCameraControl { it?.setLinearZoom(_cameraStateFlow.value.zoomLevel) }
-        if (_cameraStateFlow.value.torchEnabled) {
-            withCameraControl { it?.enableTorch(true) }
-        }
-
-        // Zoom can change outside this controller (e.g. the viewfinder's pinch-to-zoom
-        // gesture calls setZoomRatio directly), so mirror the camera's own zoom state.
-        // Lifecycle-scoped so the reset on stop isn't mirrored.
-        val zoomObserver = Observer<ZoomState> { zoomState ->
-            _cameraStateFlow.value = _cameraStateFlow.value.copy(zoomLevel = zoomState.linearZoom)
-        }
-        camera.cameraInfo.zoomState.observe(lifecycleOwner, zoomObserver)
-
         val displayManager = context.getSystemService(DisplayManager::class.java)
         val displayListener = createDisplayRotationListener(displayManager, cameraPreviewUseCase)
         displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
 
-        // Cancellation signals we're done with the camera
+        var unbindActiveSession: (() -> Unit)? = null
+        var zoomObserver: Observer<ZoomState>? = null
+        var observedCamera: Camera? = null
+        var boundOnce = false
+
+        suspend fun bindResolution(resolution: AnalysisResolution) {
+            val analyzer = createImageAnalyzerUseCase(createAnalysisResolutionSelector(resolution))
+            analyzer.setAnalyzer(cameraExecutor, imageAnalyzer)
+
+            // Auto-rotation only covers the analyzer; the preview follows the display.
+            val sessionConfig = sessionConfig(listOf(cameraPreviewUseCase, analyzer)) {
+                isAutoRotationEnabled = true
+            }
+
+            // Not unbindAll: a recreated screen may already have bound its own session.
+            unbindActiveSession?.invoke()
+            unbindActiveSession = null
+            zoomObserver?.let { observer ->
+                observedCamera?.cameraInfo?.zoomState?.removeObserver(observer)
+            }
+            zoomObserver = null
+            observedCamera = null
+
+            val camera = processCameraProvider.bindToLifecycle(
+                lifecycleOwner,
+                CameraSelector.DEFAULT_BACK_CAMERA,
+                sessionConfig,
+            )
+            unbindActiveSession = {
+                analyzer.clearAnalyzer()
+                processCameraProvider.unbind(sessionConfig)
+            }
+            val hasFlashUnit = camera.cameraInfo.hasFlashUnit()
+            _cameraStateFlow.value = _cameraStateFlow.value.copy(
+                camera = camera,
+                hasFlashUnit = hasFlashUnit,
+            )
+
+            // Detaching (e.g. activity recreation on rotation) resets zoom and torch,
+            // so restore them after each rebind.
+            withCameraControl { it?.setLinearZoom(_cameraStateFlow.value.zoomLevel) }
+            if (_cameraStateFlow.value.torchEnabled) {
+                withCameraControl { it?.enableTorch(true) }
+            }
+
+            // Zoom can change outside this controller (e.g. the viewfinder's pinch-to-zoom
+            // gesture calls setZoomRatio directly), so mirror the camera's own zoom state.
+            // Lifecycle-scoped so the reset on stop isn't mirrored.
+            val observer = Observer<ZoomState> { zoomState ->
+                _cameraStateFlow.value = _cameraStateFlow.value.copy(zoomLevel = zoomState.linearZoom)
+            }
+            camera.cameraInfo.zoomState.observe(lifecycleOwner, observer)
+            zoomObserver = observer
+            observedCamera = camera
+            boundOnce = true
+        }
+
+        // Cancellation signals we're done with the camera.
         try {
+            analysisResolution
+                .distinctUntilChanged()
+                .collectLatest { resolution ->
+                    if (boundOnce) delay(ANALYSIS_RESOLUTION_REBIND_DEBOUNCE)
+                    bindResolution(resolution)
+                }
             awaitCancellation()
         } finally {
             displayManager.unregisterDisplayListener(displayListener)
-            camera.cameraInfo.zoomState.removeObserver(zoomObserver)
-            analyzer.clearAnalyzer()
-            // Not unbindAll: a recreated screen may already have bound its own session.
-            processCameraProvider.unbind(sessionConfig)
+            zoomObserver?.let { observer ->
+                observedCamera?.cameraInfo?.zoomState?.removeObserver(observer)
+            }
+            unbindActiveSession?.invoke()
         }
     }
 
@@ -144,15 +183,14 @@ class CameraController @Inject constructor(
             .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
             .build()
 
-    // Analysis frames feed ML Kit, whose latency scales with pixel count; a full-sensor
-    // frame is several times slower to recognize than this size without a meaningful
-    // accuracy win for on-screen text.
-    private fun createAnalysisResolutionSelector(): ResolutionSelector =
+    // Analysis frames feed ML Kit, whose latency scales with pixel count; users choose the
+    // trade-off between recognition speed and accuracy through the analysis resolution setting.
+    private fun createAnalysisResolutionSelector(resolution: AnalysisResolution): ResolutionSelector =
         ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .setResolutionStrategy(
                 ResolutionStrategy(
-                    ANALYSIS_TARGET_SIZE,
+                    Size(resolution.width, resolution.height),
                     ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
                 )
             )
@@ -189,7 +227,6 @@ class CameraController @Inject constructor(
         }
 
     companion object {
-        // Expressed in landscape sensor orientation, per ResolutionStrategy convention.
-        private val ANALYSIS_TARGET_SIZE = Size(1920, 1440)
+        private val ANALYSIS_RESOLUTION_REBIND_DEBOUNCE = 300.milliseconds
     }
 }

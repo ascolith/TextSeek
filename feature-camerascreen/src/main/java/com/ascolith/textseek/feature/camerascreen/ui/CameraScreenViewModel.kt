@@ -121,7 +121,11 @@ class CameraScreenViewModel @Inject constructor(
      * releases the camera.
      */
     suspend fun bindToCamera(lifecycleOwner: LifecycleOwner) {
-        cameraController.bindToCamera(lifecycleOwner, textImageAnalyzer)
+        cameraController.bindToCamera(
+            lifecycleOwner = lifecycleOwner,
+            imageAnalyzer = textImageAnalyzer,
+            analysisResolution = appSettingsRepository.observe(AppSetting.AnalysisResolution),
+        )
     }
 
     private fun handleZoomChanged(zoomLevel: Float) {

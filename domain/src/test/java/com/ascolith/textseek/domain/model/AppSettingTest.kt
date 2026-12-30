@@ -69,6 +69,44 @@ class AppSettingTest {
         }
     }
 
+    @Test
+    fun `analysis resolution defaults to 1920x1440`() {
+        assertEquals(AnalysisResolution(1920, 1440), AppSetting.AnalysisResolution.defaultValue)
+    }
+
+    @Test
+    fun `every analysis resolution preset round-trips through encode and decode`() {
+        AnalysisResolutionPresets.options.forEach { resolution ->
+            assertEquals(resolution, AppSetting.AnalysisResolution.roundTrip(resolution))
+        }
+    }
+
+    @Test
+    fun `analysis resolution encodes as width x height`() {
+        assertEquals(
+            "1920x1440",
+            AppSetting.AnalysisResolution.encode(AnalysisResolution(1920, 1440)),
+        )
+    }
+
+    @Test
+    fun `analysis resolution rejects unknown and malformed values`() {
+        listOf(
+            "",
+            "1920",
+            "1920x",
+            "x1440",
+            "1920x1440x10",
+            "1920 x 1440",
+            "+1920x1440",
+            "1920.0x1440",
+            "1920xabc",
+            "99999x99999",
+        ).forEach {
+            assertNull(it, AppSetting.AnalysisResolution.decode(it))
+        }
+    }
+
     private fun <T> AppSetting<T>.roundTrip(value: Any?): T? {
         @Suppress("UNCHECKED_CAST")
         return decode(encode(value as T))

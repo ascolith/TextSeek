@@ -8,6 +8,7 @@ import android.net.Uri
 import com.ascolith.textseek.core.data.backup.IBackupRepository
 import com.ascolith.textseek.core.data.settings.IAppSettingsRepository
 import com.ascolith.textseek.domain.feature.version.IAppVersionProvider
+import com.ascolith.textseek.domain.model.AnalysisResolution
 import com.ascolith.textseek.domain.model.AppSetting
 import com.ascolith.textseek.domain.model.TextRecognitionScript
 import com.ascolith.textseek.feature.settings.ui.SettingsViewModel
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -297,6 +300,80 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `the analysis resolution shown comes from the settings repository`() = runTest {
+        appSettingsRepository.set(AppSetting.AnalysisResolution, HIGH_RESOLUTION)
+
+        buildViewModel().test(this) {
+            runOnCreate()
+
+            assertEquals(HIGH_RESOLUTION, awaitState().analysisResolution)
+
+            cancelAndIgnoreRemainingItems()
+        }
+    }
+
+    @Test
+    fun `changing the analysis resolution updates the state immediately and saves after debounce`() = runTest {
+        buildViewModel().test(this) {
+            runOnCreate()
+
+            containerHost.handleIntent(ScreenIntent.AnalysisResolutionChanged(MID_RESOLUTION))
+            assertEquals(MID_RESOLUTION, awaitState().analysisResolution)
+            runCurrent()
+            assertNull(appSettingsRepository.stored["analysis_resolution"])
+
+            advanceTimeBy(ANALYSIS_RESOLUTION_DEBOUNCE_MS + 1)
+            runCurrent()
+            assertEquals("1280x960", appSettingsRepository.stored["analysis_resolution"])
+
+            cancelAndIgnoreRemainingItems()
+        }
+    }
+
+    @Test
+    fun `rapid analysis resolution changes save once with the final value`() = runTest {
+        buildViewModel().test(this) {
+            runOnCreate()
+
+            containerHost.handleIntent(ScreenIntent.AnalysisResolutionChanged(LOW_RESOLUTION))
+            assertEquals(LOW_RESOLUTION, awaitState().analysisResolution)
+            containerHost.handleIntent(ScreenIntent.AnalysisResolutionChanged(MID_RESOLUTION))
+            assertEquals(MID_RESOLUTION, awaitState().analysisResolution)
+            containerHost.handleIntent(ScreenIntent.AnalysisResolutionChanged(HIGH_RESOLUTION))
+            assertEquals(HIGH_RESOLUTION, awaitState().analysisResolution)
+
+            advanceTimeBy(ANALYSIS_RESOLUTION_DEBOUNCE_MS + 1)
+            runCurrent()
+
+            cancelAndIgnoreRemainingItems()
+        }
+
+        assertEquals("2560x1920", appSettingsRepository.stored["analysis_resolution"])
+        assertEquals(1, appSettingsRepository.writeCounts["analysis_resolution"])
+    }
+
+    @Test
+    fun `finishing a slider drag flushes the latest analysis resolution immediately`() = runTest {
+        buildViewModel().test(this) {
+            runOnCreate()
+
+            containerHost.handleIntent(ScreenIntent.AnalysisResolutionChanged(MID_RESOLUTION))
+            assertNull(appSettingsRepository.stored["analysis_resolution"])
+
+            containerHost.handleIntent(ScreenIntent.AnalysisResolutionChangeFinished)
+            runCurrent()
+            assertEquals("1280x960", appSettingsRepository.stored["analysis_resolution"])
+
+            advanceTimeBy(ANALYSIS_RESOLUTION_DEBOUNCE_MS + 1)
+            runCurrent()
+
+            cancelAndIgnoreRemainingItems()
+        }
+
+        assertEquals(1, appSettingsRepository.writeCounts["analysis_resolution"])
+    }
+
+    @Test
     fun `opening the debug menu navigates to it`() = runTest {
         buildViewModel().test(this) {
             containerHost.handleIntent(ScreenIntent.OpenDebugMenu)
@@ -310,11 +387,13 @@ class SettingsViewModelTest {
     private class FakeAppSettingsRepository : IAppSettingsRepository {
         private val values = MutableStateFlow<Map<String, String>>(emptyMap())
         val stored: Map<String, String> get() = values.value
+        val writeCounts = mutableMapOf<String, Int>()
 
         override fun <T> observe(setting: AppSetting<T>): Flow<T> =
             values.map { it[setting.key]?.let(setting::decode) ?: setting.defaultValue }.distinctUntilChanged()
 
         override suspend fun <T> set(setting: AppSetting<T>, value: T): Either<Throwable, Unit> {
+            writeCounts[setting.key] = writeCounts.getOrDefault(setting.key, 0) + 1
             values.update { it + (setting.key to setting.encode(value)) }
             return Unit.right()
         }
@@ -353,5 +432,9 @@ class SettingsViewModelTest {
         const val VERSION_NAME = "1.2.3"
         const val VERSION_CODE = 42L
         val BLUE = 0xFF1B4D9B.toInt()
+        const val ANALYSIS_RESOLUTION_DEBOUNCE_MS = 300L
+        val LOW_RESOLUTION = AnalysisResolution(width = 640, height = 480)
+        val MID_RESOLUTION = AnalysisResolution(width = 1280, height = 960)
+        val HIGH_RESOLUTION = AnalysisResolution(width = 2560, height = 1920)
     }
 }
